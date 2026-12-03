@@ -73,7 +73,9 @@ async function removeFoodImage(url) {
   if (!url || !url.startsWith("https://")) return;
 
   try {
-    await del(url);
+    await del(url, {
+      storeId: process.env.PUBLIC_BLOB_STORE_ID,
+    });
   } catch (err) {
     console.error("Gagal menghapus foto menu lama:", err.message);
   }
@@ -782,7 +784,9 @@ const avatarUpload = multer({
 const removeAvatarFile = async (url) => {
   if (url && url.startsWith("https://")) {
     try {
-      await del(url);
+      await del(url, {
+        storeId: process.env.PUBLIC_BLOB_STORE_ID,
+      });
     } catch (err) {
       console.error("Gagal menghapus foto profil lama:", err);
     }
@@ -917,6 +921,7 @@ app.post(
     const blob = await put(filename, req.file.buffer, {
       access: "public",
       contentType: req.file.mimetype,
+      storeId: process.env.PUBLIC_BLOB_STORE_ID,
     });
 
     // Simpan URL Blob ke database.
@@ -1105,6 +1110,7 @@ app.post(
         {
           access: "public",
           contentType: req.file.mimetype,
+          storeId: process.env.PUBLIC_BLOB_STORE_ID,
         },
       );
 
@@ -1245,12 +1251,14 @@ app.post(
 
     if (!menu) return bad(res, "Menu tidak ditemukan.", 404);
 
+    console.log("Blob Store yang digunakan:", process.env.PUBLIC_BLOB_STORE_ID);
     const blob = await put(
       `food/${crypto.randomUUID()}${ext}`,
       req.file.buffer,
       {
         access: "public",
         contentType: req.file.mimetype,
+        storeId: process.env.PUBLIC_BLOB_STORE_ID,
       },
     );
 

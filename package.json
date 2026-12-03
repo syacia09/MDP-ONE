@@ -19,6 +19,6 @@
     "jsonwebtoken": "^9.0.2",
     "limiter": "^4.1.0",
     "multer": "^2.5.0",
-    "mysql2": "^3.9.7"
+    "mysql2": "^3.26.1"
   }
 }
