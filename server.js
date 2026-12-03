@@ -51,6 +51,7 @@ const q = async (sql, p = []) => (await db.query(sql, p))[0];
 
 /* ---------------- APP ---------------- */
 const app = express();
+app.use(express.static(path.resolve("public")));
 
 /* ---------------- Upload foto menu ---------------- */
 // Semua foto menu disimpan di Vercel Blob.
