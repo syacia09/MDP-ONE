@@ -2,12 +2,15 @@ import * as api from "./api.js";
 import { avatarImg } from "./avatar.js";
 import { startChat } from "./chat.js";
 
+// Membuat elemen DOM dengan atribut teks atau kelas yang ditentukan.
 const el = (t, c, x) => {
   const n = document.createElement(t);
   if (c) n.className = c;
   if (x !== undefined) n.textContent = x;
   return n;
 };
+
+// Membuat kumpulan label dari data keahlian, skill, atau peran.
 const chips = (list) => {
   const d = el("div", "chips");
   (list || []).forEach((x) => d.append(el("span", "chip", x)));
@@ -34,6 +37,7 @@ const when = (d) =>
 
 /** Campus Connection: direktori dosen/mahasiswa (dengan profil lengkap), cari tim, dan chat. Semua dari MySQL. */
 export function initConnection({ root, chatRoot, getUser, toast }) {
+  // Menyusun isi detail profil sesuai peran dosen atau mahasiswa.
   function detail(p) {
     const d = el("div", "dir-detail");
     if (p.role === "dosen") {
@@ -94,6 +98,7 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
   }
 
   /* ---------- Modal detail profil ---------- */
+  // Menjaga hanya satu modal profil agar dapat dibuka dan ditutup dengan aman.
   let modal;
   function closeModal() {
     modal?.remove();
@@ -103,6 +108,8 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
   function onKey(e) {
     if (e.key === "Escape") closeModal();
   }
+
+  // Membuka popup profil lengkap dengan identitas, detail, dan tombol chat.
   function openModal(p) {
     closeModal();
     modal = el("div", "dir-modal");
@@ -152,6 +159,7 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
   }
 
   const MAX_CHIPS = 3;
+  // Menampilkan maksimal tiga label pada kartu agar ringkas.
   function chipRow(list) {
     const d = el("div", "chips dir-chips");
     const items = list || [];
@@ -162,6 +170,7 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
   }
 
   let searchTimer;
+  // Memuat direktori dosen atau mahasiswa beserta pencarian dan filter.
   async function directory(role, q = "") {
     const isDosen = role === "dosen";
     const haystack = (p) =>
@@ -211,6 +220,8 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
     root.replaceChildren(bar, grid);
     let all = null,
       onlyOpen = false;
+
+    // Mengisi pilihan filter dari data unik yang tersedia pada daftar orang.
     const fill = (sel, label, values) =>
       sel.replaceChildren(
         Object.assign(el("option"), { value: "", textContent: label }),
@@ -220,6 +231,8 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
             Object.assign(el("option"), { value: v, textContent: v }),
           ),
       );
+
+    // Memeriksa pencarian, label, prodi, status kolaborasi, dan akun sendiri.
     const match = (p) => {
       if (p.id === getUser().id) return false;
       const tokens = search.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -232,6 +245,7 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
       );
     };
 
+    // Mengambil data sekali, lalu merender ulang kartu sesuai filter aktif.
     async function load() {
       let people;
       try {
@@ -301,6 +315,8 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
         );
       count.textContent = `${grid.querySelectorAll(".dir-card").length} hasil`;
     }
+
+    // Menunda pencarian agar permintaan render tidak dijalankan setiap karakter.
     search.addEventListener("input", () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(load, 150);
@@ -322,6 +338,7 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
     await load();
   }
 
+  // Menampilkan rekrutmen tim, formulir penerbitan, dan status gabung/tutup.
   async function teams() {
     const me = getUser();
     let list;
@@ -438,6 +455,7 @@ export function initConnection({ root, chatRoot, getUser, toast }) {
   }
 
   return {
+    // Mengatur panel yang aktif dan memuat data sesuai tab yang dipilih.
     show(tab) {
       chatRoot.hidden = tab !== "chat";
       root.hidden = tab === "chat";

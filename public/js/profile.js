@@ -1,18 +1,22 @@
 import * as api from "./api.js";
 import { avatarImg, avatarUrl, fileToAvatar } from "./avatar.js";
 
+// Membuat elemen DOM dengan kelas dan teks secara ringkas.
 const el = (t, c, x) => {
   const n = document.createElement(t);
   if (c) n.className = c;
   if (x !== undefined) n.textContent = x;
   return n;
 };
+
+// Memecah nilai koma menjadi daftar teks yang bersih.
 const csv = (s) =>
   String(s || "")
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
 
+// Mengonversi gambar data URL menjadi Blob agar dapat diunggah melalui API.
 function dataUrlToBlob(dataUrl) {
   // fetch(data:) diblokir CSP, jadi diubah manual
   const [head, b64] = dataUrl.split(",");
@@ -22,12 +26,15 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type: head.match(/:(.*?);/)[1] });
 }
 
+// Membungkus input atau textarea beserta label dan petunjuknya.
 const field = (label, node, hint) => {
   const w = el("label", "pf-field");
   w.append(el("span", "pf-label", label), node);
   if (hint) w.append(el("small", "pf-hint", hint));
   return w;
 };
+
+// Membuat input teks dengan nilai awal dan batas panjang yang dapat disesuaikan.
 const textInput = (value, placeholder, extra = {}) =>
   Object.assign(el("input"), {
     type: "text",
@@ -43,6 +50,8 @@ const textArea = (value, placeholder, rows = 4, max = 2000) =>
     rows,
     maxLength: max,
   });
+
+// Membuat kotak opsi checkbox beserta label dan nilai kontrolnya.
 const check = (label, checked) => {
   const w = el("label", "pf-check");
   const cb = Object.assign(el("input"), { type: "checkbox", checked });
@@ -56,6 +65,8 @@ function repeater(title, items, cols, addLabel) {
   wrap.append(el("h4", "", title));
   const list = el("div", "pf-rows");
   wrap.append(list);
+
+  // Menambahkan satu baris berisi input sesuai konfigurasi kolom.
   const addRow = (item = {}) => {
     const row = el("div", "pf-row");
     const inputs = {};
@@ -89,6 +100,8 @@ function repeater(title, items, cols, addLabel) {
     list.lastElementChild.querySelector("input").focus();
   });
   wrap.append(add);
+
+  // Mengumpulkan seluruh baris menjadi data objek yang siap dikirim ke server.
   wrap.read = () =>
     [...list.children]
       .map((r) =>
@@ -117,6 +130,7 @@ export async function openProfileEditor({
   }
   const isDosen = me.role === "dosen";
 
+  // Membuat dialog editor profil beserta tombol tutup.
   const overlay = el("div", "dir-modal");
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
@@ -146,6 +160,7 @@ export async function openProfileEditor({
   const body = el("div", "pf-body");
 
   /* Foto */
+  // Mengelola pratinjau, pergantian, dan penghapusan foto profil.
   let newBlob = null,
     removePhoto = false;
   const preview = avatarImg(me, "big");
@@ -187,8 +202,8 @@ export async function openProfileEditor({
   );
   photoRow.append(preview, photoBtns, fileInput);
   body.append(photoRow);
-
   /* Umum */
+  // Form identitas umum digunakan baik oleh dosen maupun mahasiswa.
   const headline = textInput(
     me.headline,
     isDosen
@@ -208,6 +223,7 @@ export async function openProfileEditor({
   );
 
   let read;
+  // Bidang dosen mencakup jabatan, keahlian, mata kuliah, dan publikasi.
   if (isDosen) {
     const title = textInput(me.title, "Contoh: Dosen Tetap · Informatika", {
       maxLength: 120,
@@ -261,6 +277,7 @@ export async function openProfileEditor({
       publications: pubs.read(),
     });
   } else {
+    // Bidang mahasiswa mencakup skill, minat, kolaborasi, dan pengalaman.
     const skills = textInput(
       (me.skills || []).join(", "),
       "Figma, Python, HTML/CSS",
@@ -345,6 +362,7 @@ export async function openProfileEditor({
   msg.setAttribute("role", "status");
   body.append(msg);
 
+  // Menyimpan data profil dan perubahan foto sebelum menutup dialog.
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     save.disabled = true;
@@ -364,6 +382,7 @@ export async function openProfileEditor({
     }
   });
 
+  // Merakit dialog, menanganinya dengan klik latar dan Escape, lalu membukanya.
   form.append(head, body, foot);
   overlay.append(form);
   overlay.addEventListener("mousedown", (e) => {

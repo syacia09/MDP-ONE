@@ -19,8 +19,10 @@ import { renderWeather } from "./components/weather.js";
 
 const MODULE_LABEL = { assign: "Tugas", quiz: "Kuis", forum: "Forum" };
 
+// Membuat elemen kosong yang menampilkan pesan informasi atau kesalahan.
 const emptyState = (message) => el("p", "empty-state", message);
 
+// Memformat tanggal menjadi format singkat berbahasa Indonesia.
 const formatShort = (dateString) =>
   new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
@@ -28,6 +30,7 @@ const formatShort = (dateString) =>
     year: "numeric",
   }).format(new Date(`${dateString}T00:00:00`));
 
+// Membuat label asal data agar pengguna dapat membedakan SPON dan Simponi.
 const sourceTag = (source) =>
   el("span", `source-tag ${source.toLowerCase()}`, source);
 
@@ -43,6 +46,7 @@ function formatPosted(iso) {
 }
 
 /* ---------- SPON (Moodle): tugas & kuis ---------- */
+// Menampilkan lima tugas atau kuis terdekat yang belum selesai.
 function renderTasks(spon) {
   const list = $("#dashboardTaskList");
   list.replaceChildren();
@@ -89,6 +93,7 @@ function renderTasks(spon) {
 }
 
 /* ---------- Simponi: jadwal ---------- */
+// Menampilkan kuliah hari ini atau jadwal kuliah berikutnya.
 function renderSchedule(simponi) {
   const now = new Date();
   const byStart = (a, b) => a.start.localeCompare(b.start);
@@ -121,6 +126,7 @@ function renderSchedule(simponi) {
 }
 
 /* ---------- Simponi: kehadiran, SKS, pembayaran ---------- */
+// Menghitung jumlah kehadiran dan persentase dari mata kuliah tertentu.
 function attendanceStats(item) {
   const counted = [...item.marks].filter((m) => m !== "-");
   const present = counted.filter((m) => m === "H").length;
@@ -133,6 +139,7 @@ function attendanceStats(item) {
   };
 }
 
+// Merender ringkasan kehadiran dan kemajuan SKS mahasiswa.
 function renderAttendance(simponi) {
   const list = $("#attendanceList");
   list.replaceChildren();
@@ -184,6 +191,7 @@ function renderAttendance(simponi) {
     `${simponi.sks.taken} SKS diambil semester ini`;
 }
 
+// Menampilkan tagihan dan banner peringatan mendekati jatuh tempo.
 function renderPayment(simponi) {
   const { payment } = simponi;
   const days = daysFromToday(payment.dueDate);
@@ -208,6 +216,7 @@ function renderPayment(simponi) {
   banner.append(el("span", "banner-icon", "!"), text, sourceTag("Simponi"));
 }
 
+// Menggabungkan pengumuman SPON dan Simponi, lalu menampilkan empat terbaru.
 function renderAnnouncements(spon, simponi) {
   const list = $("#announcementList");
   list.replaceChildren();
@@ -234,6 +243,7 @@ function renderAnnouncements(spon, simponi) {
 }
 
 /* ---------- Hari libur ---------- */
+// Menyaring dan menampilkan hari libur nasional yang belum berlalu.
 function renderHolidays({ source, holidays }) {
   const list = $("#holidayList");
   list.replaceChildren();
@@ -286,16 +296,21 @@ function renderHolidays({ source, holidays }) {
 }
 
 /* ---------- Init ---------- */
+// Menampilkan pesan kegagalan pada panel data dashboard tertentu.
 const failPanel = (selector, message) =>
   $(selector).replaceChildren(emptyState(message));
+
+// Menyimpan data dashboard terbaru agar dapat digabungkan ke kalender akademik.
 const state = { spon: null, simponi: null, holidays: [] };
 let calendar;
 
+// Membuat atau memperbarui kalender berdasarkan tugas, jadwal, dan hari libur.
 function refreshCalendar() {
   if (!calendar) calendar = createCalendar($("#academicCalendar"));
   calendar.setEvents(buildEvents(state));
 }
 
+// Memuat seluruh sumber data dashboard secara paralel saat halaman dibuka.
 export async function initDashboard() {
   await Promise.all([
     Promise.all([getSponDashboard(), getSimponiDashboard()])
@@ -337,5 +352,6 @@ export async function initDashboard() {
     }),
   ]);
 
+  // Memperbarui jadwal kuliah setiap satu menit.
   setInterval(async () => renderSchedule(await getSimponiDashboard()), 60000);
 }

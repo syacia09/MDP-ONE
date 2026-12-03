@@ -1,11 +1,14 @@
 import * as api from "./api.js";
 
+// Format tampilan mata uang agar konsisten dengan format Rupiah Indonesia.
 const rp = (v) =>
   new Intl.NumberFormat("id-ID", {
     style: "currency",
     currency: "IDR",
     maximumFractionDigits: 0,
   }).format(v);
+
+// Mengubah karakter HTML khusus agar data dari API tetap aman saat ditampilkan.
 const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -18,6 +21,8 @@ const esc = (v) =>
         "'": "&#039;",
       })[c],
   );
+
+// Label dan persentase progres disesuaikan dengan status reservasi.
 const STATUS = {
   reserved: "Menunggu tenant",
   preparing: "Sedang disiapkan",
@@ -35,6 +40,7 @@ const PROGRESS = {
 const CATS = ["Semua", "Makanan berat", "Mie", "Camilan", "Minuman"];
 
 export async function initCanteen(root, user) {
+  // Menyimpan data dan pilihan tampilan aktif selama halaman kantin dibuka.
   let tenants = [],
     cart = [],
     orders = [],
@@ -50,18 +56,26 @@ export async function initCanteen(root, user) {
     root.textContent = e.message;
     return;
   }
+
+  // Membentuk daftar menu gabungan agar menu dapat disaring tanpa mengubah data tenant.
   const menus = () =>
     tenants.flatMap((t) =>
       t.menus.filter((m) => m.available).map((m) => ({ ...m, tenant: t })),
     );
   const find = (id) => menus().find((m) => m.id === Number(id));
+
+  // Menampilkan emoji cadangan atau gambar menu dengan kelas tampilan yang diberikan.
   const art = (x, cls = "") => {
     if (!x.image) return "🍽️";
 
-    // Jika gambar gagal dimuat (404), ganti teksnya menjadi "Gambar Rusak" agar kita tahu
+    // Menunjukkan nama file gambar saat file gambar gagal dimuat.
     return `<img src="${esc(x.image)}" alt="${esc(x.name)}" loading="lazy" class="${cls}" onerror="this.outerHTML='<div style=\\'display:grid;place-items:center;height:100%;width:100%;background:#ffeded;color:#c34444;font-size:10px;font-weight:bold;text-align:center;padding:10px;\\'>Foto tidak ditemukan:<br>${x.image}</div>';">`;
   };
+
+  // Menghitung total harga berdasarkan jumlah setiap item di keranjang.
   const total = () => cart.reduce((s, i) => s + i.price * i.qty, 0);
+
+  // Menampilkan pemberitahuan sementara setelah pengguna melakukan tindakan.
   let toastT;
   const toast = (m) => {
     const t = root.querySelector(".canteen-toast");
@@ -99,6 +113,7 @@ export async function initCanteen(root, user) {
     true,
   );
 
+  // Kata pencarian dipisahkan menjadi token agar pencarian dapat mencocokkan beberapa kata.
   const tokensOf = () => text.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (item, t, tokens) => {
     const hay = [item.name, item.desc, t.name, t.category, t.location]
@@ -106,6 +121,8 @@ export async function initCanteen(root, user) {
       .toLowerCase();
     return tokens.every((k) => hay.includes(k));
   };
+
+  // Tenant yang tidak sesuai pencarian atau filter tidak ditampilkan di daftar.
   const visibleTenants = () => {
     const tokens = tokensOf();
     return tenants
@@ -128,6 +145,7 @@ export async function initCanteen(root, user) {
     drawTenants();
   };
 
+  // Menerapkan filter, pengurutan, dan status buka pada daftar menu.
   function drawFoods() {
     $("#cOpen").classList.toggle("active", onlyOpen);
     const tokens = text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -153,6 +171,8 @@ export async function initCanteen(root, user) {
           .join("")
       : '<div class="canteen-empty">Menu tidak ditemukan.</div>';
   }
+
+  // Merender status tenant dan detail tenant yang dipilih pengguna.
   function drawTenants() {
     const openCount = tenants.filter((t) => t.open).length;
     $("#cStatus").innerHTML =
@@ -181,6 +201,8 @@ export async function initCanteen(root, user) {
         )
         .join("")}</div></div>`;
   }
+
+  // Menampilkan isi keranjang, jumlah item, total, dan formulir reservasi.
   function drawCart() {
     const box = $("#cCart");
     if (!cart.length) {
@@ -204,6 +226,8 @@ export async function initCanteen(root, user) {
       <label for="cNote">Catatan (opsional)</label><input id="cNote" maxlength="100" placeholder="Contoh: sambal dipisah">
       <button class="checkout-button" type="submit">Buat reservasi · ${rp(total())}</button></form>`;
   }
+
+  // Merender riwayat reservasi beserta poin, status, dan progres pemesanannya.
   function drawOrders() {
     const done = orders.filter((o) => o.status === "done").length;
     $("#cPoints").textContent = `⭐ ${done * 5} Canteen Points`;
@@ -220,16 +244,19 @@ export async function initCanteen(root, user) {
           .join("")
       : '<div class="canteen-empty">Belum ada reservasi.</div>';
   }
+
+  // Memuat ulang reservasi secara berkala tanpa melakukan permintaan saat tab tersembunyi.
   const loadOrders = async () => {
     if (document.hidden) return;
     try {
       orders = await api.getMyOrders();
       drawOrders();
     } catch {
-      /* abaikan */
+      // Kesalahan pembaruan riwayat tidak mengganggu halaman kantin aktif.
     }
   };
 
+  // Menambah menu ke keranjang dan menjaga agar keranjang hanya berisi satu tenant.
   function add(id) {
     const m = find(id);
     if (!m || !m.tenant.open) return toast("Tenant sedang tutup.");
@@ -256,6 +283,7 @@ export async function initCanteen(root, user) {
     toast(`${m.name} ditambahkan.`);
   }
 
+  // Delegasi event memungkinkan tombol yang dibuat ulang tetap dapat menangani klik.
   root.addEventListener("click", async (e) => {
     const t = e.target;
     const a = t.closest("[data-add]");
@@ -307,12 +335,16 @@ export async function initCanteen(root, user) {
       $("#cTenants").scrollIntoView({ behavior: "smooth", block: "center" });
     }
   });
+
+  // Pencarian diperbarui setiap kali teks pada kolom pencarian berubah.
   root.addEventListener("input", (e) => {
     if (e.target.id === "cSearch") {
       text = e.target.value.trim();
       refresh();
     }
   });
+
+  // Pilihan kategori, harga, dan pengurutan langsung menerapkan filter baru.
   root.addEventListener("change", (e) => {
     const v = e.target.value;
     if (e.target.id === "cSort") sort = v;
@@ -321,6 +353,8 @@ export async function initCanteen(root, user) {
     else return;
     refresh();
   });
+
+  // Pengiriman formulir membuat reservasi, lalu memuat ulang keranjang dan riwayat.
   root.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector("button[type=submit]");
@@ -341,6 +375,7 @@ export async function initCanteen(root, user) {
     }
   });
 
+  // Render awal menyiapkan semua bagian dan memulai pembaruan status reservasi.
   drawFoods();
   drawTenants();
   drawCart();

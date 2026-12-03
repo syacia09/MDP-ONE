@@ -162,8 +162,8 @@ for (const k of S.classes) {
     await c.query(
       "INSERT INTO class_slots (class_id, weekday, start_time, end_time) VALUES (?,?,?,?)",
       [r.insertId, sl.day, sl.start, sl.end],
-    );
-}
+    );  
+}s
 for (const t of S.todos)
   await c.query(
     "INSERT INTO todos (lecturer_id, type, title, detail, due_date) VALUES (?,?,?,?, CURDATE() + INTERVAL ? DAY)",

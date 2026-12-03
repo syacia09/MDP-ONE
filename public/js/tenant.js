@@ -1,5 +1,6 @@
 import * as api from "./api.js";
 
+// Membuat elemen DOM dengan kelas dan teks secara ringkas.
 const el = (tag, cls = "", text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -7,6 +8,7 @@ const el = (tag, cls = "", text) => {
   return node;
 };
 
+// Memformat nominal sebagai mata uang Rupiah tanpa angka desimal.
 const rp = (value) =>
   new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -14,6 +16,7 @@ const rp = (value) =>
     maximumFractionDigits: 0,
   }).format(Number(value) || 0);
 
+// Label pembaca dan aksi berikutnya disesuaikan dengan status pesanan.
 const LABEL = {
   reserved: "Baru masuk",
   preparing: "Sedang disiapkan",
@@ -26,17 +29,20 @@ const NEXT = {
   ready: ["done", "Sudah diambil"],
 };
 
+// Menghasilkan tanggal hari ini dalam format yang dapat diterima filter API.
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+// Membuat tombol dengan tipe default agar aman digunakan di dalam form.
 function button(text, cls = "") {
   const b = el("button", cls, text);
   b.type = "button";
   return b;
 }
 
+// Membuat input formulir dengan placeholder dan nilai awal tertentu.
 function input(placeholder, type = "text", value = "") {
   const i = el("input", "tenant-input");
   i.type = type;
@@ -66,6 +72,7 @@ function statCard(title, value, icon) {
 ========================= */
 
 export function initTenantDashboard(root, user, tenantOpen = true) {
+  // Menyimpan status tab, status buka kantin, dan timer pembaruan.
   let open = tenantOpen;
   let currentTab = "dashboard";
   let refreshTimer;
@@ -124,6 +131,7 @@ export function initTenantDashboard(root, user, tenantOpen = true) {
 
   root.append(header, nav, content);
 
+  // Menyorot tombol navigasi sesuai tab yang sedang aktif.
   function setActiveTab(key) {
     nav.querySelectorAll(".tenant-tab").forEach((b) => {
       b.classList.toggle("active", b.dataset.tab === key);
@@ -145,6 +153,7 @@ export function initTenantDashboard(root, user, tenantOpen = true) {
      DASHBOARD
   ========================= */
 
+  // Menyusun kartu ringkasan pesanan aktif, pesanan selesai, dan pendapatan.
   async function loadDashboard() {
     content.replaceChildren();
 
@@ -181,6 +190,7 @@ export function initTenantDashboard(root, user, tenantOpen = true) {
      PESANAN
   ========================= */
 
+  // Memuat pesanan masuk dan menyediakan aksi maju status serta batal.
   async function loadOrders() {
     content.replaceChildren();
     content.append(
@@ -190,6 +200,7 @@ export function initTenantDashboard(root, user, tenantOpen = true) {
     const board = el("div", "tenant-order-board");
     content.append(board);
 
+    // Mengambil ulang pesanan dan merender kartu terbaru setiap kali status berubah.
     async function refresh() {
       try {
         const orders = await api.getTenantOrders();
@@ -277,6 +288,7 @@ export function initTenantDashboard(root, user, tenantOpen = true) {
      KELOLA MENU
   ========================= */
 
+  // Menyediakan formulir tambah menu dan daftar menu yang dapat diedit.
   async function loadMenus() {
     content.append(
       sectionTitle(
@@ -339,6 +351,7 @@ export function initTenantDashboard(root, user, tenantOpen = true) {
       }
     });
 
+    // Memuat ulang daftar menu setelah menambah, mengubah, mengunggah, atau menghapus.
     async function refreshMenus() {
       const menus = await api.getTenantMenus();
       if (currentTab !== "menus") return;
@@ -479,6 +492,7 @@ export function initTenantDashboard(root, user, tenantOpen = true) {
      LAPORAN PENJUALAN
   ========================= */
 
+  // Menampilkan pendapatan, menu terlaris, dan transaksi dalam rentang tanggal.
   async function loadReports() {
     content.append(
       sectionTitle(
@@ -508,6 +522,7 @@ export function initTenantDashboard(root, user, tenantOpen = true) {
     const result = el("div", "tenant-report-result");
     content.append(filters, result);
 
+    // Validasi rentang tanggal lalu mengambil laporan untuk periode tersebut.
     async function fetchReport(e) {
       if (e) e.preventDefault();
 

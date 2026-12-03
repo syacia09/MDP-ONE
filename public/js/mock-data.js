@@ -3,15 +3,25 @@
  * Nama dosen, tagihan, dan tanggal akademik adalah karangan.
  * Tanggal tugas dibuat relatif terhadap hari ini supaya dashboard selalu terlihat "hidup".
  */
+
+// Menambahkan angka nol di depan jika panjangnya satu digit.
+// Dipakai saat membentuk format tanggal ISO, misalnya 9 menjadi "09".
 const pad = (n) => String(n).padStart(2, "0");
+
+// Menghasilkan tanggal lokal dalam format YYYY-MM-DD.
+// Parameter days adalah selisih hari dari hari ini: -1 kemarin, 1 besok.
 const isoOffset = (days) => {
   const d = new Date();
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
+
+// Mengubah tanggal dan jam menjadi Unix timestamp dalam satuan detik.
+// Format yang diterima, misalnya "2026-11-20T23:59:00".
 const unix = (isoDate, hhmm) =>
   Math.floor(new Date(`${isoDate}T${hhmm}:00`).getTime() / 1000);
 
+// Informasi semester yang menjadi referensi data kelas dan SKS.
 export const SEMESTER = {
   label: "2026/2027 Ganjil",
   program: "Informatika",
@@ -20,10 +30,24 @@ export const SEMESTER = {
   targetSks: 144,
 };
 
+// Katalog mata kuliah. Kode IF.... dipakai sebagai kunci relasi
+// agar jadwal, kehadiran, pengumuman, dan event SPON konsisten.
 const COURSES = {
-  IF0001: { name: "Aljabar Linier", sks: 4, lecturer: "Budi Santoso, M.Si." },
-  IF0002: { name: "Basis Data I", sks: 4, lecturer: "Citra Lestari, M.Kom." },
-  IF0003: { name: "Kalkulus I", sks: 4, lecturer: "Andi Prakoso, M.Si." },
+  IF0001: {
+    name: "Aljabar Linier",
+    sks: 4,
+    lecturer: "Budi Santoso, M.Si.",
+  },
+  IF0002: {
+    name: "Basis Data I",
+    sks: 4,
+    lecturer: "Citra Lestari, M.Kom.",
+  },
+  IF0003: {
+    name: "Kalkulus I",
+    sks: 4,
+    lecturer: "Andi Prakoso, M.Si.",
+  },
   IF0004: {
     name: "Pengantar Ilmu Komputer",
     sks: 2,
@@ -41,8 +65,12 @@ const COURSES = {
   },
 };
 
+// Gedung ini dipakai oleh semua jadwal mingguan pada data contoh.
 const BUILDING = "Gedung IT Super Store";
-// day: 0 = Minggu ... 6 = Sabtu. Durasi mengikuti pola 3 SKS = 90 menit.
+
+// Template jadwal mingguan.
+// day: 0 = Minggu, 1 = Senin, ..., 6 = Sabtu.
+// Durasi tiap kelas disesuaikan secara sederhana dengan bobot SKS-nya.
 const WEEKLY = [
   { day: 1, start: "17:10", end: "18:40", code: "IF0006", room: "Lab B605" },
   { day: 2, start: "17:10", end: "19:10", code: "IF0003", room: "R. B301" },
@@ -52,6 +80,8 @@ const WEEKLY = [
   { day: 5, start: "18:20", end: "19:50", code: "IF0056", room: "R. B303" },
 ];
 
+// Memperluas template jadwal dengan data mata kuliah dari COURSES.
+// schedule menjadi struktur yang langsung dipakai oleh tampilan Simponi.
 const schedule = WEEKLY.map((w) => ({
   ...w,
   course: COURSES[w.code].name,
@@ -61,7 +91,9 @@ const schedule = WEEKLY.map((w) => ({
   lecturer: COURSES[w.code].lecturer,
 }));
 
-// H = hadir, I = izin, A = alpha, '-' = pertemuan belum berlangsung. 18 pertemuan.
+// Membuat data kehadiran untuk satu mata kuliah.
+// H = hadir, I = izin, A = alpha, '-' = pertemuan belum berlangsung.
+// String marks seharusnya berisi satu karakter untuk setiap pertemuan (maks. 18).
 const marks = (code, text) => ({
   code,
   course: COURSES[code].name,
@@ -71,8 +103,12 @@ const marks = (code, text) => ({
 });
 
 /* ---------------- SPON (Moodle) ----------------
- * Bentuk mengikuti event "action" Moodle: name, modulename, course{}, timesort (unix), action{}.
+ * Bentuk mengikuti event "action" Moodle:
+ * name, modulename, course{}, timesort (Unix), action{}.
+ * Data ini dipakai untuk membuat daftar tugas, kuis, dan pengumuman.
  */
+
+// Membuat objek kursus singkat yang mengikuti identitas mata kuliah Moodle.
 const course = (id, code) => ({
   id,
   shortname: `${code}-${SEMESTER.kelas}`,
@@ -82,6 +118,7 @@ const course = (id, code) => ({
 export const SPON_DATA = {
   platform: "moodle",
   events: [
+    // isDone = true berarti tugas sudah selesai; false berarti masih perlu dikerjakan.
     {
       id: 4101,
       name: "Tugas 3: Query SQL Dasar jatuh tempo",
@@ -161,7 +198,10 @@ export const SPON_DATA = {
   ],
 };
 
-/* ---------------- Simponi ---------------- */
+/* ---------------- Simponi ----------------
+ * Menyimpan jadwal kuliah, kehadiran, tagihan, pengumuman,
+ * serta kalender akademik yang dipakai dashboard mahasiswa.
+ */
 export const SIMPONI_DATA = {
   semester: SEMESTER,
   schedule,
@@ -177,6 +217,8 @@ export const SIMPONI_DATA = {
   sks: {
     passed: 0,
     target: SEMESTER.targetSks,
+    // Unique .code dihitung satu kali agar SKS tidak dijumlah berulang
+    // meskipun satu mata kuliah memiliki beberapa jadwal dalam seminggu.
     taken: schedule.reduce(
       (sum, s, i, arr) =>
         arr.findIndex((x) => x.code === s.code) === i ? sum + s.sks : sum,
@@ -186,6 +228,7 @@ export const SIMPONI_DATA = {
   payment: {
     label: "Cicilan 2 — Semester Ganjil",
     amount: 3250000,
+    // dueDate dibuat relatif agar selalu mendekati tanggal saat ini.
     dueDate: isoOffset(5),
     status: "Belum dibayar",
   },
