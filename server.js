@@ -50,28 +50,10 @@ const db = mysql.createPool({
 const q = async (sql, p = []) => (await db.query(sql, p))[0];
 
 /* ---------------- APP ---------------- */
-// app adalah objek utama Express yang menyimpan middleware dan semua endpoint API.
 const app = express();
+
 /* ---------------- Upload foto menu ---------------- */
-// Semua foto menu disimpan di folder publik agar dapat diakses melalui URL /uploads/food.
-const FOOD_UPLOAD_DIR = path.resolve("public/uploads/food");
-
-fs.mkdirSync(FOOD_UPLOAD_DIR, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, FOOD_UPLOAD_DIR),
-  filename: (req, file, cb) => {
-    // Ekstensi dipilih dari tipe file asli; nama acak mencegah pertukaran nama antar-file.
-    const ext = {
-      "image/jpeg": ".jpg",
-      "image/png": ".png",
-      "image/webp": ".webp",
-    }[file.mimetype];
-
-    cb(null, `${crypto.randomUUID()}${ext}`);
-  },
-});
-
+// Semua foto menu disimpan di Vercel Blob.
 const foodUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 4 * 1024 * 1024 },
@@ -87,7 +69,6 @@ const foodUpload = multer({
 });
 
 async function removeFoodImage(url) {
-  // Foto lama dari folder lokal tidak perlu dihapus dari Blob.
   if (!url || !url.startsWith("https://")) return;
 
   try {
@@ -96,6 +77,7 @@ async function removeFoodImage(url) {
     console.error("Gagal menghapus foto menu lama:", err.message);
   }
 }
+
 if (TRUST_PROXY !== "0") app.set("trust proxy", Number(TRUST_PROXY) || 1);
 
 // Middleware global menambahkan keamanan, kompresi, pembacaan JSON/cookie, dan file statis.
@@ -109,7 +91,7 @@ app.use(
         upgradeInsecureRequests: PROD ? [] : null,
         defaultSrc: ["'self'"],
         connectSrc: ["'self'", "https://api.open-meteo.com"],
-        imgSrc: ["'self'", "data:"],
+        imgSrc: ["'self'", "data:", "https:"],
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
         scriptSrc: ["'self'"],
@@ -778,31 +760,34 @@ app.patch(
     res.json({ ok: true });
   }),
 );
+
 /* ---------------- Foto profil (dosen & mahasiswa) ---------------- */
-// Folder avatar terpisah dan UUID dipakai untuk mencegah nama file foto saling menimpa.
-const AVATAR_DIR = path.resolve("public/uploads/avatars");
-fs.mkdirSync(AVATAR_DIR, { recursive: true });
+// Foto profil disimpan di Vercel Blob agar dapat digunakan pada deployment Vercel.
 const IMG_EXT = {
   "image/jpeg": ".jpg",
   "image/png": ".png",
   "image/webp": ".webp",
 };
+
 const avatarUpload = multer({
-  storage: multer.diskStorage({
-    destination: (r, f, cb) => cb(null, AVATAR_DIR),
-    filename: (r, f, cb) =>
-      cb(null, `${crypto.randomUUID()}${IMG_EXT[f.mimetype]}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (r, f, cb) =>
     IMG_EXT[f.mimetype]
       ? cb(null, true)
       : cb(new Error("Foto harus berformat JPG, PNG, atau WEBP.")),
 });
-const removeAvatarFile = (url) => {
-  if (url && url.startsWith("/uploads/avatars/"))
-    fs.unlink(path.join(AVATAR_DIR, path.basename(url)), () => {});
+
+const removeAvatarFile = async (url) => {
+  if (url && url.startsWith("https://")) {
+    try {
+      await del(url);
+    } catch (err) {
+      console.error("Gagal menghapus foto profil lama:", err);
+    }
+  }
 };
+
 /* ---------------- Profil, tim lomba, kelola menu ---------------- */
 // Helper profil membatasi panjang teks, mengubah array menjadi JSON, dan merapikan data bertingkat.
 const arr = (v) =>
@@ -920,16 +905,29 @@ app.post(
   avatarUpload.single("photo"),
   wrap(async (req, res) => {
     if (!req.file) return bad(res, "Pilih foto terlebih dahulu.");
-    // Simpan foto baru terlebih dahulu, lalu hapus foto lama agar perubahan profil tetap konsisten.
+
     const [old] = await q("SELECT photo_url FROM users WHERE id=?", [
       req.user.id,
     ]);
-    const url = `/uploads/avatars/${req.file.filename}`;
-    await q("UPDATE users SET photo_url=? WHERE id=?", [url, req.user.id]);
-    removeAvatarFile(old?.photo_url);
-    res.json({ ok: true, photo_url: url });
+
+    // Upload foto baru ke Vercel Blob.
+    const filename = `avatars/${crypto.randomUUID()}${IMG_EXT[req.file.mimetype]}`;
+
+    const blob = await put(filename, req.file.buffer, {
+      access: "public",
+      contentType: req.file.mimetype,
+    });
+
+    // Simpan URL Blob ke database.
+    await q("UPDATE users SET photo_url=? WHERE id=?", [blob.url, req.user.id]);
+
+    // Hapus foto lama setelah foto baru berhasil disimpan.
+    await removeAvatarFile(old?.photo_url);
+
+    res.json({ ok: true, photo_url: blob.url });
   }),
 );
+
 app.delete(
   "/api/profile/photo",
   guard("mahasiswa", "dosen"),
@@ -937,11 +935,15 @@ app.delete(
     const [old] = await q("SELECT photo_url FROM users WHERE id=?", [
       req.user.id,
     ]);
+
     await q("UPDATE users SET photo_url=NULL WHERE id=?", [req.user.id]);
-    removeAvatarFile(old?.photo_url);
+
+    await removeAvatarFile(old?.photo_url);
+
     res.json({ ok: true });
   }),
 );
+
 app.get(
   "/api/teams",
   guard("mahasiswa", "dosen"),
@@ -1072,6 +1074,7 @@ app.get(
 app.post(
   "/api/tenant/menus",
   guard("tenant"),
+  foodUpload.single("photo"),
   wrap(async (req, res) => {
     const name = String(req.body.name || "")
       .trim()
@@ -1086,17 +1089,39 @@ app.post(
       return bad(res, "Harga harus antara Rp1.000 dan Rp1.000.000.");
     }
 
+    let imageUrl = null;
+
+    if (req.file) {
+      const ext = {
+        "image/jpeg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+      }[req.file.mimetype];
+
+      const blob = await put(
+        `food/${crypto.randomUUID()}${ext}`,
+        req.file.buffer,
+        {
+          access: "public",
+          contentType: req.file.mimetype,
+        },
+      );
+
+      imageUrl = blob.url;
+    }
+
     const result = await q(
       `
-    INSERT INTO menus (tenant_id, name, description, price)
-    SELECT id, ?, ?, ?
-    FROM tenants
-    WHERE owner_id = ?
-  `,
-      [name, description || null, price, req.user.id],
+      INSERT INTO menus (tenant_id, name, description, price, image_url)
+      SELECT id, ?, ?, ?, ?
+      FROM tenants
+      WHERE owner_id = ?
+      `,
+      [name, description || null, price, imageUrl, req.user.id],
     );
 
     if (!result.affectedRows) {
+      if (imageUrl) await removeFoodImage(imageUrl);
       return bad(res, "Data tenant tidak ditemukan.", 404);
     }
 
@@ -1195,36 +1220,52 @@ app.post(
   guard("tenant"),
   foodUpload.single("image"),
   wrap(async (req, res) => {
-    if (!req.file) return bad(res, "Pilih foto terlebih dahulu.");
+    if (!req.file) return bad(res, "Pilih foto menu terlebih dahulu.");
 
-    const [menu] = await q(
-      `
-      SELECT m.id, m.image_url
-      FROM menus m
-      JOIN tenants t ON t.id = m.tenant_id
-      WHERE m.id = ? AND t.owner_id = ?
-    `,
-      [req.params.id, req.user.id],
-    );
-
-    if (!menu) {
-      return bad(res, "Menu tidak ditemukan.", 404);
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return bad(res, "ID menu tidak valid.");
     }
 
-    const blob = await put(`food/${crypto.randomUUID()}`, req.file.buffer, {
-      access: "public",
-      addRandomSuffix: true,
-      contentType: req.file.mimetype,
-    });
+    const ext = {
+      "image/jpeg": ".jpg",
+      "image/png": ".png",
+      "image/webp": ".webp",
+    }[req.file.mimetype];
 
-    await q("UPDATE menus SET image_url = ? WHERE id = ?", [blob.url, menu.id]);
+    // Pastikan menu memang milik tenant yang sedang login.
+    const [menu] = await q(
+      `SELECT m.id, m.image_url
+       FROM menus m
+       JOIN tenants t ON t.id = m.tenant_id
+       WHERE m.id = ? AND t.owner_id = ?`,
+      [id, req.user.id],
+    );
 
+    if (!menu) return bad(res, "Menu tidak ditemukan.", 404);
+
+    const blob = await put(
+      `food/${crypto.randomUUID()}${ext}`,
+      req.file.buffer,
+      {
+        access: "public",
+        contentType: req.file.mimetype,
+      },
+    );
+
+    try {
+      await q("UPDATE menus SET image_url = ? WHERE id = ?", [blob.url, id]);
+    } catch (err) {
+      await removeFoodImage(blob.url);
+      throw err;
+    }
+
+    // Hapus gambar lama setelah URL baru berhasil disimpan.
     await removeFoodImage(menu.image_url);
 
-    res.json({ ok: true, image: blob.url });
+    res.json({ ok: true, image_url: blob.url });
   }),
 );
-
 /* ---------------- Cuaca & libur (retry + cache + fallback) ---------------- */
 // Cache menyimpan respons API agar pemanggilan berulang dapat dilayani lebih cepat dan tahan gangguan.
 const cache = new Map();
