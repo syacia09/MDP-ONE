@@ -11,6 +11,8 @@ import jwt from "jsonwebtoken";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import multer from "multer";
+import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
 
 import { put, del } from "@vercel/blob";
@@ -49,6 +51,7 @@ const q = async (sql, p = []) => (await db.query(sql, p))[0];
 
 /* ---------------- APP ---------------- */
 const app = express();
+app.use(express.static(path.resolve("public")));
 
 /* ---------------- Upload foto menu ---------------- */
 // Semua foto menu disimpan di Vercel Blob.
@@ -1212,7 +1215,8 @@ app.delete(
     if (!menu) return bad(res, "Menu tidak ditemukan.", 404);
 
     await q("DELETE FROM menus WHERE id = ?", [menu.id]);
-    await removeFoodImage(menu.image_url);
+    removeFoodImage(menu.image_url);
+
     res.json({ ok: true });
   }),
 );
@@ -1247,6 +1251,7 @@ app.post(
 
     if (!menu) return bad(res, "Menu tidak ditemukan.", 404);
 
+    console.log("Blob Store yang digunakan:", process.env.PUBLIC_BLOB_STORE_ID);
     const blob = await put(
       `food/${crypto.randomUUID()}${ext}`,
       req.file.buffer,
@@ -1556,6 +1561,8 @@ app.use((err, req, res, next) => {
     ...(PROD ? {} : { detail: err.code || err.message }),
   });
 });
+
+// app.listen(PORT, () => console.log(`MDP ONE di http://localhost:${PORT}`));
 
 // Export Express app untuk Vercel
 export default app;

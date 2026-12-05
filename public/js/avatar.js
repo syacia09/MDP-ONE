@@ -147,6 +147,7 @@ export function avatarImg(person, extra = "") {
 }
 
 /** Potong persegi dari tengah, kecilkan ke 256px, simpan sebagai JPEG data URL. */
+/** Potong persegi dari tengah, kecilkan ke 256px, simpan sebagai JPEG data URL. */
 export function fileToAvatar(file, size = 256) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) {
